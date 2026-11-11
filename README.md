@@ -778,7 +778,9 @@ zusammengefügt. Sieben Ansichten:
   (Linien, Fahrzeuge, Top-Wagen der Baureihe, Kanten, benutzte vs. gehaltene
   vs. physisch durchfahrene Stationen und Kombis). *Station × Linie* zählt
   nur Ein-/Ausstiege und gehaltene Stationen, keine physischen Durchfahrten.
-  ‹ und › springen zum vorigen bzw. nächsten Tag mit Fahrten.
+  ‹ und › springen zum vorigen bzw. nächsten Tag mit Fahrten. Fahrten ohne
+  ein einziges Erstvorkommen an diesem Tag (auch keine neue Kombi) sind grau
+  hinterlegt.
 
 - **Gesuchte Wagen** – Schnellblick für den Bahnsteig: je Baureihe mit
   [Fuhrpark](#fuhrpark) groß und fett die nicht ausgemusterten Nummern, die

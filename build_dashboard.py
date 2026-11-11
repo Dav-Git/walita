@@ -991,6 +991,7 @@ def build_data(statuses, stations, ignore_plus=False, loc_class_families=None,
     dates = []
 
     trips = []
+    trip_probes = []  # parallel zu trips: (Tag, berührte Aggregate)
     vehicle_records = []           # ein Datensatz je getaggter Wagennummer x Fahrt
     edge_counter = Counter()       # gerichtetes (id_from, id_to) -> Anzahl (je Fahrtrichtung)
     node_counter = Counter()       # station_id -> Befahrungen (eine je Station pro Fahrt)
@@ -1206,6 +1207,14 @@ def build_data(statuses, stations, ignore_plus=False, loc_class_families=None,
         # leitet JS aus dem Datum ab (Präfix YYYY).
         date_str = dt.date().isoformat() if dt else (dep or "")[:10]
         variant = (lk, loc_class, category, operator, date_str)
+        # Tagesziele: berührte Aggregate dieser Fahrt (Objekt, Erstdatum-Feld).
+        # Liegt keines davon am eigenen Tag zuerst, ist die Fahrt eine reine
+        # Wiederholung (trips[].repeatOnly).
+        day_probes = []
+
+        def probe(obj, attr="first"):
+            day_probes.append((obj, attr))
+            return obj
 
         segment = traveled_stopovers(status)
         # Fahrzeug-Schlüssel dieser Fahrt: je getaggter Wagennummer (Baureihe, Nr.),
@@ -1272,9 +1281,9 @@ def build_data(statuses, stations, ignore_plus=False, loc_class_families=None,
                 if sid is None or sid in seen_through:
                     return
                 seen_through.add(sid)
-                get_station(
+                probe(get_station(
                     sid, name or edge_names.get(sid) or str(sid)
-                ).add_through(date_str, line=lk)
+                ), "first_through").add_through(date_str, line=lk)
                 note_stop(sid, 4)
                 mark_held_node(sid)
                 mark_line_role(sid, lk, "through")
@@ -1284,19 +1293,19 @@ def build_data(statuses, stations, ignore_plus=False, loc_class_families=None,
                 if dubi_start:
                     mark_held_once(sid0, name0)
                 else:
-                    get_station(sid0, name0).add_boarded(date_str, line=lk)
+                    probe(get_station(sid0, name0), "first_used").add_boarded(date_str, line=lk)
                     note_stop(sid0, 1)
                     mark_used_node(sid0)
                     mark_line_role(sid0, lk, "boarded")
                 if lk:
-                    _get_dated(station_line, (sid0, lk)).add(date_str)
+                    probe(_get_dated(station_line, (sid0, lk))).add(date_str)
             if len(segment) == 1:
                 if sid0 is not None:
                     if dubi_ende:
                         name0 = s0.get("name") or edge_names.get(sid0) or str(sid0)
                         mark_held_once(sid0, name0)
                     else:
-                        get_station(sid0).add_alighted(date_str, line=lk)
+                        probe(get_station(sid0), "first_used").add_alighted(date_str, line=lk)
                         note_stop(sid0, 2)
                         mark_line_role(sid0, lk, "alighted")
                         if dubi_start:
@@ -1309,13 +1318,13 @@ def build_data(statuses, stations, ignore_plus=False, loc_class_families=None,
                     if dubi_ende:
                         mark_held_once(sidn, namen)
                     else:
-                        get_station(sidn, namen).add_alighted(date_str, line=lk)
+                        probe(get_station(sidn, namen), "first_used").add_alighted(date_str, line=lk)
                         note_stop(sidn, 2)
                         mark_line_role(sidn, lk, "alighted")
                         if sidn != sid0 or dubi_start:
                             mark_used_node(sidn)
                     if lk:
-                        _get_dated(station_line, (sidn, lk)).add(date_str)
+                        probe(_get_dated(station_line, (sidn, lk))).add(date_str)
                 for s in segment[1:-1]:
                     if s.get("cancelled"):
                         continue
@@ -1326,7 +1335,7 @@ def build_data(statuses, stations, ignore_plus=False, loc_class_families=None,
                         sid, s.get("name") or edge_names.get(sid) or str(sid)
                     )
                     if lk:
-                        _get_dated(station_line, (sid, lk)).add(date_str)
+                        probe(_get_dated(station_line, (sid, lk))).add(date_str)
         # gerichtete Kanten zwischen aufeinanderfolgenden *nicht* cancelled Halten:
         # ausgefallene Zwischenhalte überspringen (A→B✕→C wird zu A→C).
         # Via-Patches splitten grobe A→B in topologische Teilstücke.
@@ -1348,9 +1357,9 @@ def build_data(statuses, stations, ignore_plus=False, loc_class_families=None,
                 continue
             seen_pass.add(sid)
             touch_visit(sid, s.get("name"))
-            get_station(
+            probe(get_station(
                 sid, s.get("name") or edge_names.get(sid) or str(sid)
-            ).add_pass(date_str, line=lk)
+            ), "first_pass").add_pass(date_str, line=lk)
             note_stop(sid, 8)
             mark_pass_node(sid)
             mark_line_role(sid, lk, "passed")
@@ -1377,21 +1386,21 @@ def build_data(statuses, stations, ignore_plus=False, loc_class_families=None,
                 edge_veh[(a_id, b_id, vk, *variant)] += 1
             a_name = a.get("name") or edge_names.get(a_id) or str(a_id)
             b_name = b.get("name") or edge_names.get(b_id) or str(b_id)
-            get_edge(a_id, b_id, a_name, b_name).add(
+            probe(get_edge(a_id, b_id, a_name, b_name)).add(
                 date_str, line=lk, loc_class=loc_class, vehicles=veh_ids
             )
             trip_edges.append([a_id, b_id])
             if lk:
-                _get_dated(line_edge, (lk, a_id, b_id)).add(date_str)
+                probe(_get_dated(line_edge, (lk, a_id, b_id))).add(date_str)
             if loc_class:
-                _get_dated(loc_edge, (loc_class, a_id, b_id)).add(date_str)
+                probe(_get_dated(loc_edge, (loc_class, a_id, b_id))).add(date_str)
                 if lk:
-                    _get_dated(loc_edge_line, (loc_class, a_id, b_id, lk)).add(date_str)
+                    probe(_get_dated(loc_edge_line, (loc_class, a_id, b_id, lk))).add(date_str)
             for loc, num in veh_ids:
-                ve = _get_dated(veh_edge, (loc, num, a_id, b_id))
+                ve = probe(_get_dated(veh_edge, (loc, num, a_id, b_id)))
                 ve.add(date_str, line=lk)
                 if lk:
-                    _get_dated(veh_edge_line, (loc, num, a_id, b_id, lk)).add(date_str)
+                    probe(_get_dated(veh_edge_line, (loc, num, a_id, b_id, lk))).add(date_str)
         if first_edge is not None and (dubi_start or dubi_ende):
             dubi_ends[status.get("id")] = (
                 dubi_start, dubi_ende, first_edge, prev_edge, lk, variant, veh_keys
@@ -1453,6 +1462,7 @@ def build_data(statuses, stations, ignore_plus=False, loc_class_families=None,
         stat_stops.append(
             [[sid, trip_stop_bits[sid]] for sid in trip_stop_order]
         )
+        trip_probes.append((date_str, day_probes))
         trips.append(
             {
                 "date": dt.isoformat() if dt else dep,
@@ -1521,7 +1531,7 @@ def build_data(statuses, stations, ignore_plus=False, loc_class_families=None,
             trips_with_veh += 1
 
         if lk:
-            get_agg(line_aggs, lk).add(
+            probe(get_agg(line_aggs, lk)).add(
                 distance_km=distance_km,
                 duration_min=duration,
                 points=points,
@@ -1544,7 +1554,7 @@ def build_data(statuses, stations, ignore_plus=False, loc_class_families=None,
             )
 
         if loc_class:
-            get_agg(loc_aggs, loc_class).add(
+            probe(get_agg(loc_aggs, loc_class)).add(
                 distance_km=distance_km,
                 duration_min=duration,
                 points=points,
@@ -1576,7 +1586,7 @@ def build_data(statuses, stations, ignore_plus=False, loc_class_families=None,
                 cross_stores["crossLocClassDelay"], loc_class, d_bucket, distance_km
             )
             if lk:
-                _get_dated(line_loc, (lk, loc_class)).add(date_str)
+                probe(_get_dated(line_loc, (lk, loc_class))).add(date_str)
 
         for loc, num in veh_ids:
             get_agg(veh_aggs, (loc, num)).add(
@@ -1599,8 +1609,8 @@ def build_data(statuses, stations, ignore_plus=False, loc_class_families=None,
                 cross_stores["crossVehicleMonth"], label, month, distance_km
             )
             if lk:
-                _get_dated(line_vehicle, (lk, loc, num)).add(date_str)
-            _get_dated(vehicle_loc, (num, loc)).add(date_str)
+                probe(_get_dated(line_vehicle, (lk, loc, num))).add(date_str)
+            probe(_get_dated(vehicle_loc, (num, loc))).add(date_str)
 
         # Fahrzeug-Datensätze aus den Träwelling-Tags (sofern vorhanden).
         # loc_class und veh_numbers sind oben schon ermittelt.
@@ -2083,6 +2093,9 @@ def build_data(statuses, stations, ignore_plus=False, loc_class_families=None,
     }
 
     # --- Tagesziele: Erstvorkommen und Wiederholungen je Kalendertag ---
+    for trip, (day, probes) in zip(trips, trip_probes):
+        if day and probes and all(getattr(o, a) != day for o, a in probes):
+            trip["repeatOnly"] = True
     daily_firsts = {}
     daily_repeats = {}
 

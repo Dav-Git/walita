@@ -270,7 +270,8 @@
     const list = dayTripsOf(d);
     if (!list.length) return;
     const cell = v => `<td class="lbl">${esc(v == null || v === "" ? "—" : v)}</td>`;
-    const body = list.map((t, i) => "<tr>" +
+    const body = list.map((t, i) => (t.repeatOnly
+      ? '<tr class="daily-implied" title="nur Wiederholungen">' : "<tr>") +
       `<td>${i + 1}</td><td class="lbl">${badge(t.line)}</td>` +
       cell(t.vehicles) + cell(t.locClass) + cell(t.from) + cell(t.to) + cell(t.operator) +
       "</tr>").join("");
@@ -340,8 +341,8 @@
     appendGroup("Erste Kombis", combos, buckets, sets);
     appendGroup("Wiederholungen", singles.filter(s => s.key !== "topVehicleInClass"),
       repeatBuckets, repeatSets, "folgt aus anderer Wiederholung");
-    appendGroup("Wiederholte Kombis", combos, repeatBuckets, repeatSets,
-      "folgt aus anderer Wiederholung");
+    // Jede wiederholte Kombi folgt aus wiederholten Einzelteilen: keine Kaskade.
+    appendGroup("Wiederholte Kombis", combos, repeatBuckets, null);
   }
 
   function step(dir) {

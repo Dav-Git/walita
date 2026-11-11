@@ -38,14 +38,25 @@ def normalize_hex(value):
     return s.lower()
 
 
+# Relative Luminanz (WCAG), unter der die Schrift weiß wird. Höher als der
+# reine Kontrast-Umschlagpunkt (~0,18): mittlere Grün-, Türkis- und Rottöne
+# wie bei S-Bahn-Linien üblich bekommen weiße Schrift.
+WHITE_TEXT_BELOW = 0.30
+
+
 def contrast_text(bg):
-    """Schwarz oder Weiß als Textfarbe zum Hintergrund (YIQ)."""
+    """Schwarz oder Weiß als Textfarbe zum Hintergrund (relative Luminanz)."""
     n = normalize_hex(bg)
     if not n:
         return "000000"
-    r, g, b = int(n[0:2], 16), int(n[2:4], 16), int(n[4:6], 16)
-    y = (r * 299 + g * 587 + b * 114) / 1000
-    return "000000" if y >= 150 else "ffffff"
+
+    def lin(c):
+        c /= 255
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+    r, g, b = (lin(int(n[i:i + 2], 16)) for i in (0, 2, 4))
+    lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    return "ffffff" if lum < WHITE_TEXT_BELOW else "000000"
 
 
 def to_css_pair(bg, fg=None):
@@ -145,12 +156,12 @@ def effective_colors(status, patches):
     if sid is not None and sid in ov:
         bg, fg = ov[sid]
         return bg, fg, True
+    # Die HAFAS-Textfarbe ist oft pauschal Schwarz, auch auf Rot oder Grün.
     checkin = status.get("checkin") or {}
     bg = normalize_hex(checkin.get("routeColor"))
     if not bg:
         return None, None, False
-    fg = normalize_hex(checkin.get("routeTextColor")) or contrast_text(bg)
-    return bg, fg, False
+    return bg, contrast_text(bg), False
 
 
 def apply_to_statuses(patches, statuses):

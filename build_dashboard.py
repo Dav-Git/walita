@@ -1162,12 +1162,15 @@ def build_data(statuses, stations, ignore_plus=False, loc_class_families=None,
             lines.add(lk)
         # Linienfarbe (Hintergrund/Text) aus dem Check-in; je (Linie, Operator)
         # einmal. Ein lokaler Status-Patch überschreibt die HAFAS-Farbe der Linie.
+        # Die Textfarbe kommt aus dem Patch, sonst aus der Hintergrundhelligkeit:
+        # HAFAS liefert oft pauschal Schwarz, auch auf Rot oder Grün.
+        sid = color_status_id(status.get("id"))
+        is_patch = sid is not None and sid in color_over
         pair = to_css_pair(
-            checkin.get("routeColor"), checkin.get("routeTextColor")
+            checkin.get("routeColor"),
+            checkin.get("routeTextColor") if is_patch else None,
         )
         if lk and pair:
-            sid = color_status_id(status.get("id"))
-            is_patch = sid is not None and sid in color_over
             if is_patch:
                 if lk not in patched_line_keys:
                     line_colors[lk] = pair

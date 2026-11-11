@@ -614,7 +614,7 @@ let map=null, mapBounds=[], mapFitted=false;
     const lin=c=>c<=0.04045 ? c/12.92 : Math.pow((c+0.055)/1.055, 2.4);
     const ch=k=>lin(parseInt(m[1].slice(k, k+2), 16)/255);
     const Y=0.2126*ch(0)+0.7152*ch(2)+0.0722*ch(4);
-    return Y>0.45 ? "#1c1917" : "#fff";
+    return Y<0.30 ? "#fff" : "#1c1917";  // Grenze wie contrast_text in line_color_patches.py
   }
   // Linienmodus: Farbe der Linie aus den Check-ins (inkl. Linienfarben-Patch).
   // Linien ohne Farbe und alle Fahrzeuge bekommen die Palette.

@@ -72,10 +72,29 @@ const lineOperator=k=>{
 };
 
 // Produktkategorie -> Label (global, von Karte und Fahrzeugen genutzt).
-const CAT_LABEL={suburban:"S-Bahn",regional:"Regional",regionalExp:"Regional-Express",
-  nationalExpress:"Fernverkehr",national:"Fernverkehr",tram:"Tram",subway:"U-Bahn",
-  bus:"Bus",ferry:"Fähre"};
-const catLabel=c=>CAT_LABEL[c]||c||"Unbekannt";
+// Alle Kategorien der Träwelling-API (HafasTravelType): Anzeigename und ob
+// sie zur Meta-Kategorie „Schiene“ der Filter gehört.
+const CATEGORIES={
+  nationalExpress:{label:"Hochgeschwindigkeit",rail:true},
+  national:{label:"Fernverkehr",rail:true},
+  regionalExp:{label:"Regional-Express",rail:true},
+  regional:{label:"Regional",rail:true},
+  suburban:{label:"S-Bahn",rail:true},
+  subway:{label:"U-Bahn",rail:true},
+  tram:{label:"Tram",rail:true},
+  freightTrain:{label:"Güterzug",rail:true},
+  bus:{label:"Bus",rail:false},
+  ferry:{label:"Fähre",rail:false},
+  taxi:{label:"Taxi",rail:false},
+  plane:{label:"Flugzeug",rail:false},
+};
+const catLabel=c=>CATEGORIES[c]?.label||c||"Unbekannt";
+const RAIL_FILTER="__rail__", RAIL_LABEL="Schiene";
+const RAIL_CATS=new Set(Object.keys(CATEGORIES).filter(c=>CATEGORIES[c].rail));
+function addRailOption(el, cats){
+  if(cats.some(c=>RAIL_CATS.has(c)))
+    el.options[0].insertAdjacentHTML("afterend",`<option value="${RAIL_FILTER}">${RAIL_LABEL}</option>`);
+}
 
 function tsvCell(s){ return String(s??"").replace(/[\t\n\r]+/g," ").trim(); }
 function copyFallback(text){

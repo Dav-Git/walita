@@ -176,6 +176,7 @@ let map=null, mapBounds=[], mapFitted=false;
     fillLocSelect();
     fillVehicleSelect();
     fillSelect(catEl, VAR.map(v=>v[2]), "(ohne Kategorie)", catLabel);
+    addRailOption(catEl, VAR.map(v=>v[2]));
     fillSelect(opEl, VAR.map(v=>v[3]), "(ohne Operator)");
     fillSelect(yearEl, VAR.map(v=>(v[4]||"").slice(0,4)), "(ohne Jahr)", null, true);
     restoreSelect(lineEl, keep.line);
@@ -194,6 +195,9 @@ let map=null, mapBounds=[], mapFitted=false;
     if(val==="__all__") return true;
     if(val==="__none__") return actual==="";
     return actual===val;
+  }
+  function selCat(val, actual){
+    return val===RAIL_FILTER ? RAIL_CATS.has(actual) : sel(val, actual);
   }
   // Baureihen-Filter: exakter Tag, oder alle Mitglieder einer Familie (__fam__).
   function selLoc(val, actual){
@@ -218,7 +222,7 @@ let map=null, mapBounds=[], mapFitted=false;
     const yearOk=ranged ? true : sel(yearEl.value, date.slice(0,4));
     const dateOk=(!from || date>=from) && (!to || date<=to);
     return sel(lineEl.value, line) && selLoc(locEl.value, loc)
-        && sel(catEl.value, cat) && sel(opEl.value, op) && yearOk && dateOk;
+        && selCat(catEl.value, cat) && sel(opEl.value, op) && yearOk && dateOk;
   }
   // Dieselben Filter auf eine Fahrt (trips[]) angewendet, für die Lupe.
   function matchesTrip(t){

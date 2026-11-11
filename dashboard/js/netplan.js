@@ -51,7 +51,8 @@
         line:[add("line", line, lineName(line)||"(ohne Linie)", lineOperator(line)||"(ohne Operator)")],
         loc:[add("loc", loc, loc||"(ohne Baureihe)", "Baureihen"),
           ...(famsOf.get(loc)||[]).map(n=>add("loc", FAM_PREFIX+n, n, "Familien"))],
-        cat:[add("cat", t.category||"", catLabel(t.category||""), "")],
+        cat:[add("cat", t.category||"", catLabel(t.category||""), ""),
+          ...(RAIL_CATS.has(t.category)?[add("cat", RAIL_FILTER, RAIL_LABEL, "")]:[])],
         year:[add("year", day.slice(0,4), day.slice(0,4)||"(ohne Jahr)", "")],
         veh:nums.length
           ? nums.map(n=>add("veh", loc+"\x1f"+n, n, loc||"(ohne Baureihe)"))
@@ -71,7 +72,10 @@
     return rows.filter(r=>inDates(r)
       && FACETS.some(f=>r.vals[f.id].some(v=>picked.get(f.id).has(v))));
   }
-  function byLabel(a,b){ return a.label.localeCompare(b.label,"de",{numeric:true}); }
+  function byLabel(a,b){
+    return (b.key===RAIL_FILTER)-(a.key===RAIL_FILTER)
+      || a.label.localeCompare(b.label,"de",{numeric:true});
+  }
   function listHtml(f, query){
     const q=query.trim().toLocaleLowerCase("de");
     const list=[...values.get(f.id).values()]

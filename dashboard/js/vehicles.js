@@ -17,7 +17,7 @@
   const modal=document.getElementById("vehModal");
   const modalBody=document.getElementById("vehModalBody");
 
-  // CAT_LABEL/catLabel sind global definiert (siehe oben).
+  // catLabel ist global definiert (siehe oben).
   let sortKey="vehicleNumber", sortAsc=true;
   let cellRegistry=[];
 
@@ -41,6 +41,7 @@
       .map(o=>({value:o,label:o||"(ohne Operator)"})));
     fillSelect(catEl, uniq(V.map(r=>r.category)).filter(Boolean).sort()
       .map(c=>({value:c,label:catLabel(c)})));
+    addRailOption(catEl, V.map(r=>r.category));
     if(prevOp!=null) restoreOpt(opEl, prevOp);
     if(prevCat!=null) restoreOpt(catEl, prevCat);
     const kpis=src.kpis||{};
@@ -369,7 +370,7 @@
     const hasRoster=Object.keys(rosterTypes()).length>0;
     const filtered=V.filter(r=>{
       if(op!=="__all__" && r.operator!==op) return false;
-      if(cat!=="__all__" && r.category!==cat) return false;
+      if(cat===RAIL_FILTER ? !RAIL_CATS.has(r.category) : cat!=="__all__" && r.category!==cat) return false;
       if(!dateInRange(r.date)) return false;
       if(q && !((r.vehicleNumber+" "+lineName(r.line)).toLowerCase().includes(q))) return false;
       return true;

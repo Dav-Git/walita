@@ -673,7 +673,8 @@ zusammengefügt. Sieben Ansichten:
 
 - **Karte** – gerichtete Kanten entlang der tatsächlich befahrenen
   Zwischenhalte. Filter nach Linie, Baureihe (inklusive der
-  [Baureihenfamilien](#baureihenfamilien)), Fahrzeug, Kategorie, Operator, Jahr
+  [Baureihenfamilien](#baureihenfamilien)), Fahrzeug, Kategorie (inklusive
+  **Schiene** für alle Schienen-Kategorien, also ohne Bus und Fähre), Operator, Jahr
   und Datumsbereich (Von/Bis); die Überschrift nennt die gesetzten Filter.
   Das Dropdown **Darstellung** wählt den Modus:
   - **Heatmap** (Standard): Dicke und Farbe zeigen die Anzahl der Fahrten über
@@ -744,7 +745,7 @@ zusammengefügt. Sieben Ansichten:
   zeigt dort die Beziehungen je Linie.
 
 - **Netzplan** – startet leer. Je Attribut (Linie, Baureihe oder Familie,
-  Fahrzeug, Kategorie, Operator, Jahr) ein Dropdown mit Mehrfachauswahl; jeder
+  Fahrzeug, Kategorie oder **Schiene**, Operator, Jahr) ein Dropdown mit Mehrfachauswahl; jeder
   gewählte Wert fügt dem Plan seine Fahrten hinzu, Von/Bis begrenzen das
   Ergebnis. Der Plan sieht aus wie der eines Operators, mit Lupe und Layoutwahl.
   Ab 300 Fahrten startet die Berechnung erst auf Knopfdruck, weil sie die Seite
@@ -766,7 +767,7 @@ zusammengefügt. Sieben Ansichten:
 
 - **Fahrzeuge** – Matrix getaggter Wagennummern (`trwl:vehicle_number`) je
   Linie, Tabellen je Baureihe oder je Produktkategorie. Filter nach Operator,
-  Kategorie, Datumsbereich und Suche; Linienspalten nach Name oder Anzahl
+  Kategorie (auch **Schiene**), Datumsbereich und Suche; Linienspalten nach Name oder Anzahl
   Fahrten. Die Zellen zeigen wahlweise Datum, Häufigkeit, km und Segmente;
   Klick auf eine Zelle listet alle Fahrten dieses Wagens auf der Linie. Mit
   [Fuhrpark](#fuhrpark) erscheint je Baureihe jede definierte Nummer samt

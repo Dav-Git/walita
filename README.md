@@ -778,14 +778,19 @@ zusammengefügt. Sieben Ansichten:
   (Linien, Fahrzeuge, Top-Wagen der Baureihe, Kanten, benutzte vs. gehaltene
   vs. physisch durchfahrene Stationen und Kombis). *Station × Linie* zählt
   nur Ein-/Ausstiege und gehaltene Stationen, keine physischen Durchfahrten.
-  ‹ und › springen zum vorigen bzw. nächsten Tag mit Fahrten.
+  ‹ und › springen zum vorigen bzw. nächsten Tag mit Fahrten. Fahrten ohne
+  ein einziges Erstvorkommen an diesem Tag (auch keine neue Kombi) sind grau
+  hinterlegt.
 
 - **Gesuchte Wagen** – Schnellblick für den Bahnsteig: je Baureihe mit
   [Fuhrpark](#fuhrpark) groß und fett die nicht ausgemusterten Nummern, die
   noch in keiner Fahrt vorkommen. Gezählt werden alle Fahrten, auch bei
   aktiver Heimatregion. Die Baureihen-Knöpfe blenden einzelne Baureihen aus
   (merkt sich der Browser), **Nummer prüfen** zeigt nur passende fehlende
-  Nummern.
+  Nummern. Darunter stehen die Linien, auf denen eine eingeblendete Baureihe
+  schon fuhr. Ein Klick auf eine Linie ergänzt je Baureihe die Nummern, die
+  zwar gefahren sind, aber noch nicht auf dieser Linie; diese Kacheln sind in
+  der Linienfarbe hinterlegt. Ein zweiter Klick hebt die Auswahl auf.
 
 Linien, Fahrten, Fahrzeuge und Tagesziele haben **Als TSV kopieren** für die
 gerade sichtbare Tabelle (zum Einfügen in eine Tabellenkalkulation).

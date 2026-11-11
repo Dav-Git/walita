@@ -22,7 +22,7 @@ const lineDetail=(function(){
   const detailView=planView(document.getElementById("ldBody"), passLabelsEl);
   let view=detailView;
   const perLine=()=>view.scope!=null || opScope!=null;
-  // Layoutverfahren des Netzplans: "deflate" (Luft raus) oder "classic".
+  // Layoutverfahren des Netzplans: "deflate" (Kompakt), "city" (Stadttreu) oder "classic" (Frei).
   let planEngine="deflate";
   try{ planEngine=localStorage.getItem("trwl-plan-engine")||"deflate"; }catch(e){}
   let tables=[];
@@ -739,7 +739,7 @@ const lineDetail=(function(){
       P.set(k,best);
     }
   }
-  // Verfahren „Luft raus“: Geografie als Grundlage, Kanten so weit
+  // Verfahren „Kompakt“: Geografie als Grundlage, Kanten so weit
   // verkürzt, wie Halte und Marker es erlauben, danach in 45° gedrückt.
   // 1. Maßstab: DEFLATE_Q-Perzentil des Mindestbedarfs je Länge.
   // 2. Stress-Einbettung der Knotenpunkte: jede Kante ihre geografische
@@ -1388,7 +1388,7 @@ const lineDetail=(function(){
       // flach, bis 67,5° steil; darüber ist sie verboten (sonst tauschen
       // Knoten ihre Lage).
       const q8=Math.PI/8;
-      // Verfahren „Luft raus“: Richtung aus dem 45°-Schritt streng halten.
+      // Verfahren „Kompakt“: Richtung aus dem 45°-Schritt streng halten.
       // Feste Richtungen: Drehen ist teurer als ein Markerverstoß, den löst
       // das Platz-Einschieben.
       if(opts.fixDir) c+=d<1e-6?0:d<=q8/4?TILT_COST:d<=q8/2?TILT_COST+1+4*(d-q8/4)/(q8/4):docking && d<=q8?TILT_COST+5:10*FORBIDDEN;
@@ -2765,7 +2765,7 @@ const lineDetail=(function(){
       <g class="ld-hits">${hits.join("")}</g></svg>`;
     view.ctx={adj, role, dirTo, pos, list, color};
     return `<div class="panel ld-plan"><h3>Netzplan <span class="muted">· schematisch, 45°-Raster · Station anklicken für die Lupe</span>
-      <span class="ld-zoom ld-engine" title="Layoutverfahren">${[["deflate","Luft raus"],["city","Luft raus (Stadt)"],["classic","Bisher"]].map(([k,l])=>`<button type="button" data-engine="${k}" aria-pressed="${planEngine===k}">${l}</button>`).join("")}</span>
+      <span class="ld-zoom ld-engine" title="Layoutverfahren">${[["deflate","Kompakt"],["city","Stadttreu"],["classic","Frei"]].map(([k,l])=>`<button type="button" data-engine="${k}" aria-pressed="${planEngine===k}">${l}</button>`).join("")}</span>
       <span class="ld-zoom"><button type="button" data-zoom="out" aria-label="Verkleinern">−</button><button type="button" data-zoom="fit">Einpassen</button><button type="button" data-zoom="in" aria-label="Vergrößern">+</button></span></h3>
       <div class="ld-svg-wrap">${svg}</div>
       ${opMode?opLegend(list):`<div class="ld-legend">

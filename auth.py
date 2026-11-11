@@ -52,6 +52,10 @@ class AuthError(Exception):
     """Fehler im OAuth-Ablauf (Registrierung, Token-Austausch, Refresh)."""
 
 
+class AuthRateLimited(AuthError):
+    """Token-Endpoint antwortet 429; jede weitere Anfrage trifft dieselbe Sperre."""
+
+
 # --------------------------------------------------------------------------- PKCE
 def _b64url(raw):
     """base64url ohne Padding (RFC 7636)."""
@@ -128,6 +132,13 @@ def token_valid(data):
 
 
 # ------------------------------------------------------------- Token-Endpoint
+def _rate_limit_info(headers):
+    """Rate-Limit-Header einer Antwort als Text, z. B. ` (Retry-After: 60)`; sonst leer."""
+    names = ("X-RateLimit-Limit", "X-RateLimit-Remaining", "Retry-After")
+    found = [f"{n}: {headers.get(n)}" for n in names if headers.get(n) is not None]
+    return f" ({', '.join(found)})" if found else ""
+
+
 def _post_token(fields):
     """POST (form-urlencoded) an den Token-Endpoint, gibt das angereicherte Dict zurück."""
     body = urllib.parse.urlencode(fields).encode("utf-8")
@@ -146,7 +157,12 @@ def _post_token(fields):
             raw = resp.read()
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", errors="replace")
-        raise AuthError(f"Token-Endpoint HTTP {e.code}: {detail[:300]}") from e
+        message = f"Token-Endpoint HTTP {e.code}{_rate_limit_info(e.headers)}: {detail[:300]}"
+        if e.code == 429:
+            wait = e.headers.get("Retry-After")
+            hint = f"in {wait} s" if wait and wait.isdigit() else "später"
+            raise AuthRateLimited(f"{message} – Rate-Limit, {hint} erneut starten.") from e
+        raise AuthError(message) from e
     except (urllib.error.URLError, TimeoutError) as e:
         raise AuthError(f"Netzwerkfehler beim Token-Austausch: {e}") from e
 
@@ -407,7 +423,8 @@ def get_access_token(path, client_id, redirect=DEFAULT_REDIRECT, scopes=DEFAULT_
     Ablauf: gültiges gecachtes Token nutzen → sonst per refresh_token erneuern →
     sonst (oder bei force_login) interaktiven Browser-Login starten. Das Ergebnis wird
     jeweils in `path` gespeichert. Fehlen am Cache die angeforderten Scopes, wird neu
-    eingeloggt – Refresh erweitert Scopes nicht.
+    eingeloggt – Refresh erweitert Scopes nicht. Ein 429 beim Refresh bricht mit
+    `AuthRateLimited` ab, ohne Login: der bräuchte denselben Token-Endpoint.
     """
     data = {} if force_login else load_token(path)
     has_scopes = _token_has_scopes(data, scopes)
@@ -439,6 +456,8 @@ def get_access_token(path, client_id, redirect=DEFAULT_REDIRECT, scopes=DEFAULT_
                 f"Refresh lieferte unzureichende Scopes "
                 f"({new.get('scope')!r}, braucht {scopes!r}) – neuer Login …"
             )
+        except AuthRateLimited:
+            raise
         except AuthError as e:
             log(f"Refresh fehlgeschlagen ({e}) – interaktiver Login nötig.")
 

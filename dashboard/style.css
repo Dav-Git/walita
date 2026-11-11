@@ -387,6 +387,17 @@
         border-radius:999px; padding:6px 12px; font:inherit; font-weight:600; cursor:pointer; }
   .wanted-chip span { font-weight:400; opacity:.8; }
   .wanted-chip.on { background:var(--accent); color:var(--accent-fg); border-color:var(--accent); }
+  #wantedLines { flex-basis:100%; }
+  #wantedLines[hidden] { display:none; }
+  .wanted-line { display:inline-flex; align-items:center; gap:5px; background:none;
+        border:2px solid transparent; border-radius:8px; padding:2px 5px; font:inherit; cursor:pointer; }
+  .wanted-line .line-badge { font-size:14px; line-height:24px; padding:0 8px; min-width:2em; text-align:center; }
+  .wanted-line:not([style]) .line-badge:not([style]) { border:1px solid var(--border); color:var(--fg); }
+  .wanted-line .muted { font-size:13px; }
+  .wanted-line:hover { border-color:var(--border); }
+  .wanted-line.on { border-color:var(--accent); background:var(--panel2); }
+  .wanted-num.on-line:not([style*="background"]) { background:var(--accent); color:var(--accent-fg);
+        border-color:var(--accent); }
   #wantedFind { font-size:18px; padding:6px 10px; width:12em; max-width:100%; }
   .wanted-cls { margin:14px 0 22px; }
   .wanted-head { margin:0 0 10px; font-size:20px; }

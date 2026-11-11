@@ -724,10 +724,10 @@ zusammengefügt. Sieben Ansichten:
   Stationen, Kanten, Baureihen, Fahrzeuge), ein schematischer **Netzplan**
   (geografisch angenähert, reine Durchfahrten verkürzt; Strecken nur in
   45°-Winkeln mit gerundeten Knicken; drei Layoutverfahren zur Wahl,
-  **Luft raus**, **Luft raus (Stadt)** (dichte Gegenden im vollen Maßstab,
+  **Kompakt**, **Stadttreu** (dichte Gegenden im vollen Maßstab,
   dünne gestaucht, reine Außenäste auf Mindestabstand eingezogen und einander
   ausweichend, lange Ringstrecken samt Ästen herangerückt, Strecken behalten ihre geografische Richtung) und
-  **Bisher**; je Fahrtrichtung ein eigener Strich rechts der Mitte, Stärke =
+  **Frei**; je Fahrtrichtung ein eigener Strich rechts der Mitte, Stärke =
   Fahrten in dieser Richtung; gefahrene Übergänge an Abzweigen als Kurven;
   Ein-/Ausstiege hervorgehoben; Tooltips mit Zählern; Knicke höchstens 90°;
   standardmäßig in die Breite eingepasst, Zoom mit −/+/Einpassen, Ziehen
@@ -778,9 +778,7 @@ zusammengefügt. Sieben Ansichten:
   (Linien, Fahrzeuge, Top-Wagen der Baureihe, Kanten, benutzte vs. gehaltene
   vs. physisch durchfahrene Stationen und Kombis). *Station × Linie* zählt
   nur Ein-/Ausstiege und gehaltene Stationen, keine physischen Durchfahrten.
-  ‹ und › springen zum vorigen bzw. nächsten Tag mit Fahrten. Fahrten ohne
-  ein einziges Erstvorkommen an diesem Tag (auch keine neue Kombi) sind grau
-  hinterlegt.
+  ‹ und › springen zum vorigen bzw. nächsten Tag mit Fahrten.
 
 - **Gesuchte Wagen** – Schnellblick für den Bahnsteig: je Baureihe mit
   [Fuhrpark](#fuhrpark) groß und fett die nicht ausgemusterten Nummern, die

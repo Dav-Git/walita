@@ -21,9 +21,19 @@
     return Number(v).toLocaleString("de-DE");
   }
 
+  // Reihenfolge je Gruppe nach Wert: Baureihe, Linie, Kante, Fahrzeug.
   const singles = [
-    { key: "lines", title: "Linien", cols: [{ k: "key", label: "Linie", line: true }] },
     { key: "locClasses", title: "Baureihen", cols: [{ k: "key", label: "Baureihe", lbl: true }] },
+    { key: "lines", title: "Linien", cols: [{ k: "key", label: "Linie", line: true }] },
+    {
+      key: "edges", title: "Kanten", cols: [
+        { k: "from", label: "Von", lbl: true },
+        { k: "to", label: "Nach", lbl: true },
+      ]
+    },
+    { key: "stationsUsed", title: "Benutzte Stationen", cols: [{ k: "key", label: "Station", lbl: true }] },
+    { key: "stationsThrough", title: "Gehaltene Stationen", cols: [{ k: "key", label: "Station", lbl: true }] },
+    { key: "stationsPassed", title: "Physische Durchfahrten", cols: [{ k: "key", label: "Station", lbl: true }] },
     {
       key: "vehicles", title: "Fahrzeuge", cols: [
         { k: "key", label: "Wagen", lbl: true },
@@ -41,26 +51,45 @@
         { k: "prevCount", label: "Fahrten zuvor", num: true },
       ]
     },
-    {
-      key: "edges", title: "Kanten", cols: [
-        { k: "from", label: "Von", lbl: true },
-        { k: "to", label: "Nach", lbl: true },
-      ]
-    },
-    { key: "stationsUsed", title: "Benutzte Stationen", cols: [{ k: "key", label: "Station", lbl: true }] },
-    { key: "stationsThrough", title: "Gehaltene Stationen", cols: [{ k: "key", label: "Station", lbl: true }] },
-    { key: "stationsPassed", title: "Physische Durchfahrten", cols: [{ k: "key", label: "Station", lbl: true }] },
   ];
   const combos = [
     {
-      key: "lineVehicle", title: "Fahrzeug × Linie", cols: [
-        { k: "vehicle", label: "Wagen", lbl: true },
+      key: "lineLocClass", title: "Baureihe × Linie", cols: [
         { k: "locClass", label: "Baureihe", lbl: true },
         { k: "line", label: "Linie", line: true },
       ]
     },
     {
-      key: "lineLocClass", title: "Baureihe × Linie", cols: [
+      key: "locEdge", title: "Baureihe × Kante", cols: [
+        { k: "locClass", label: "Baureihe", lbl: true },
+        { k: "from", label: "Von", lbl: true },
+        { k: "to", label: "Nach", lbl: true },
+      ]
+    },
+    {
+      key: "locEdgeLine", title: "Baureihe × Kante × Linie", cols: [
+        { k: "locClass", label: "Baureihe", lbl: true },
+        { k: "from", label: "Von", lbl: true },
+        { k: "to", label: "Nach", lbl: true },
+        { k: "line", label: "Linie", line: true },
+      ]
+    },
+    {
+      key: "lineEdge", title: "Linie × Kante", cols: [
+        { k: "line", label: "Linie", line: true },
+        { k: "from", label: "Von", lbl: true },
+        { k: "to", label: "Nach", lbl: true },
+      ]
+    },
+    {
+      key: "stationLine", title: "Station × Linie", cols: [
+        { k: "station", label: "Station", lbl: true },
+        { k: "line", label: "Linie", line: true },
+      ]
+    },
+    {
+      key: "lineVehicle", title: "Fahrzeug × Linie", cols: [
+        { k: "vehicle", label: "Wagen", lbl: true },
         { k: "locClass", label: "Baureihe", lbl: true },
         { k: "line", label: "Linie", line: true },
       ]
@@ -74,36 +103,8 @@
       ]
     },
     {
-      key: "lineEdge", title: "Linie × Kante", cols: [
-        { k: "line", label: "Linie", line: true },
-        { k: "from", label: "Von", lbl: true },
-        { k: "to", label: "Nach", lbl: true },
-      ]
-    },
-    {
-      key: "locEdge", title: "Baureihe × Kante", cols: [
-        { k: "locClass", label: "Baureihe", lbl: true },
-        { k: "from", label: "Von", lbl: true },
-        { k: "to", label: "Nach", lbl: true },
-      ]
-    },
-    {
-      key: "stationLine", title: "Station × Linie", cols: [
-        { k: "station", label: "Station", lbl: true },
-        { k: "line", label: "Linie", line: true },
-      ]
-    },
-    {
       key: "vehEdgeLine", title: "Fahrzeug × Kante × Linie", cols: [
         { k: "vehicle", label: "Wagen", lbl: true },
-        { k: "locClass", label: "Baureihe", lbl: true },
-        { k: "from", label: "Von", lbl: true },
-        { k: "to", label: "Nach", lbl: true },
-        { k: "line", label: "Linie", line: true },
-      ]
-    },
-    {
-      key: "locEdgeLine", title: "Baureihe × Kante × Linie", cols: [
         { k: "locClass", label: "Baureihe", lbl: true },
         { k: "from", label: "Von", lbl: true },
         { k: "to", label: "Nach", lbl: true },

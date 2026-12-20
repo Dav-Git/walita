@@ -338,10 +338,15 @@ class EntityAgg:
             self.months.add(month)
         if line:
             self.lines.add(line)
-        if loc_class:
-            self.loc_classes.add(loc_class)
-            self.loc_class_counts[loc_class] += 1
-            self.loc_class_km[loc_class] += distance_km
+        classes = (
+            loc_class if isinstance(loc_class, (list, tuple, set))
+            else (loc_class,)
+        )
+        for loc in classes:
+            if loc:
+                self.loc_classes.add(loc)
+                self.loc_class_counts[loc] += 1
+                self.loc_class_km[loc] += distance_km
         for v in vehicles or ():
             # Identität ist (Baureihe, Nummer); nackte Nummern zählen als ohne BR.
             if isinstance(v, tuple):
@@ -439,8 +444,11 @@ class EdgeAgg:
                 self.last = date_str
         if line:
             self.lines.add(line)
-        if loc_class:
-            self.loc_classes.add(loc_class)
+        classes = (
+            loc_class if isinstance(loc_class, (list, tuple, set))
+            else (loc_class,)
+        )
+        self.loc_classes.update(loc for loc in classes if loc)
         for v in vehicles or ():
             if isinstance(v, tuple):
                 loc, num = v[0], v[1] if len(v) > 1 else ""
@@ -640,21 +648,32 @@ def cover_directed_paths(edge_counts, name_of, seq_counts=None):
         return (u, v) if forward else (v, u)
 
     def max_chain(start, prev, used_edges, nbrs, forward):
+        """Approximate the longest continuation with bounded look-ahead."""
         best = 0
-
-        def dfs(u, prev_u, n, used):
-            nonlocal best
-            if n > best:
-                best = n
-            for w in nbrs.get(u, ()):
-                if w == prev_u:
-                    continue
-                edge = path_edge(u, w, forward)
-                if edge in used or edge not in unused:
-                    continue
-                dfs(w, u, n + 1, used | {edge})
-
-        dfs(start, prev, 0, used_edges)
+        used = set(used_edges)
+        stack = [(start, prev, 0, iter(nbrs.get(start, ())), None)]
+        explored = 0
+        search_budget = 512
+        while stack and explored < search_budget:
+            u, prev_u, n, children, incoming = stack[-1]
+            best = max(best, n)
+            try:
+                w = next(children)
+            except StopIteration:
+                stack.pop()
+                if incoming is not None:
+                    used.remove(incoming)
+                continue
+            if w == prev_u:
+                continue
+            edge = path_edge(u, w, forward)
+            if edge in used or edge not in unused:
+                continue
+            used.add(edge)
+            explored += 1
+            stack.append((
+                w, u, n + 1, iter(nbrs.get(w, ())), edge,
+            ))
         return best
 
     def reserved(u, v, forward, used_edges):
@@ -809,14 +828,33 @@ def _pack_cross(store, row_order=None, col_order=None, row_limit=None, col_limit
     return {"rows": rows, "cols": cols, "counts": counts, "kms": kms}
 
 
+def normalize_stopover_station(stopover):
+    """Flacht die Stationsfelder neuer Stopover-Payloads auf das Dashboard-Schema ab."""
+    if not isinstance(stopover, dict):
+        return stopover
+    station = stopover.get("station")
+    if not isinstance(station, dict):
+        return stopover
+
+    normalized = dict(stopover)
+    if station.get("id") is not None:
+        normalized["id"] = station["id"]
+    if not normalized.get("name"):
+        normalized["name"] = station.get("name")
+    for key in ("latitude", "longitude"):
+        if normalized.get(key) is None:
+            normalized[key] = station.get(key)
+    return normalized
+
+
 def traveled_stopovers(status):
     """Gibt das tatsächlich befahrene Teilstück der Trip-Stopovers zurück.
 
     Slice von `checkin.origin` bis `checkin.destination` (inklusive). Bevorzugt
-    `stopoverId` (eindeutig bei Ringfahrten); Fallback: erste Origin-Station,
-    dann erste Ziel-Station mit Index strikt nach dem Start. Fällt auf die
-    komplette Stopover-Liste bzw. origin/destination zurück, wenn die Grenzen
-    nicht eindeutig bestimmbar sind. Gibt eine Liste von Stopover-Dicts zurück.
+    Stopover-ID/UUID (eindeutig bei Ringfahrten); Fallback: Stations-ID, dann
+    erste Ziel-Station mit Index strikt nach dem Start. Fällt auf die komplette
+    Stopover-Liste bzw. origin/destination zurück, wenn die Grenzen nicht
+    eindeutig bestimmbar sind. Gibt eine Liste von Stopover-Dicts zurück.
 
     ACHTUNG: identische Kopie in download_statuses.py – Änderungen dort
     mitpflegen (die beiden Skripte importieren sich bewusst nicht gegenseitig).
@@ -830,7 +868,14 @@ def traveled_stopovers(status):
     if not stopovers:
         # Kein Trip: nur Start/Ziel aus dem Checkin (haben keine Koordinaten,
         # liefern aber wenigstens die IDs für die Fallback-Kante).
-        return [s for s in (origin, destination) if s.get("id") is not None]
+        return [
+            normalized
+            for normalized in (
+                normalize_stopover_station(origin),
+                normalize_stopover_station(destination),
+            )
+            if normalized.get("id") is not None
+        ]
 
     def index_of_stopover_id(stopover_id):
         if stopover_id is None:
@@ -840,28 +885,48 @@ def traveled_stopovers(status):
                 return i
         return None
 
-    def index_of_station(station_id, after=-1):
-        if station_id is None:
+    def index_of_uuid(uuid):
+        if uuid is None:
             return None
         for i, s in enumerate(stopovers):
-            if i > after and s.get("id") == station_id:
+            if s.get("uuid") == uuid:
+                return i
+        return None
+
+    def get_station_id(stopover):
+        station = stopover.get("station")
+        if isinstance(station, dict) and station.get("id") is not None:
+            return station["id"]
+        return stopover.get("id")
+
+    def index_of_station(target_station_id, after=-1):
+        if target_station_id is None:
+            return None
+        for i, s in enumerate(stopovers):
+            if i > after and get_station_id(s) == target_station_id:
                 return i
         return None
 
     i_start = index_of_stopover_id(origin.get("stopoverId"))
     if i_start is None:
-        i_start = index_of_station(origin.get("id"))
+        i_start = index_of_uuid(origin.get("uuid"))
+    if i_start is None:
+        i_start = index_of_station(get_station_id(origin))
 
     i_end = index_of_stopover_id(destination.get("stopoverId"))
+    if i_end is None:
+        i_end = index_of_uuid(destination.get("uuid"))
     if i_end is None and i_start is not None:
         # strikt nach Start: Ringfahrten (gleiche Stations-id) treffen den Rückkehr-Halt
-        i_end = index_of_station(destination.get("id"), after=i_start)
+        i_end = index_of_station(get_station_id(destination), after=i_start)
     if i_end is None:
-        i_end = index_of_station(destination.get("id"))
+        i_end = index_of_station(get_station_id(destination))
 
     if i_start is None or i_end is None or i_start > i_end:
-        return stopovers
-    return stopovers[i_start : i_end + 1]
+        selected = stopovers
+    else:
+        selected = stopovers[i_start : i_end + 1]
+    return [normalize_stopover_station(s) for s in selected]
 
 
 def consecutive_station_pairs(stopovers):
@@ -871,7 +936,11 @@ def consecutive_station_pairs(stopovers):
     Paare ohne IDs oder mit identischer Station entfallen. Rückgabe:
     [(a_id, b_id, a_name, b_name), ...].
     """
-    kept = [s for s in (stopovers or []) if not s.get("cancelled")]
+    kept = [
+        normalize_stopover_station(s)
+        for s in (stopovers or [])
+        if not s.get("cancelled")
+    ]
     out = []
     for a, b in zip(kept, kept[1:]):
         a_id, b_id = a.get("id"), b.get("id")
@@ -1134,8 +1203,8 @@ def build_data(statuses, stations, ignore_plus=False, loc_class_families=None,
                 trip_stop_bits[sid] = cur | bit
 
         checkin = status.get("checkin") or {}
-        origin = checkin.get("origin") or {}
-        destination = checkin.get("destination") or {}
+        origin = normalize_stopover_station(checkin.get("origin") or {})
+        destination = normalize_stopover_station(checkin.get("destination") or {})
 
         distance = checkin.get("distance") or 0
         duration = checkin.get("duration") or 0
@@ -1187,6 +1256,9 @@ def build_data(statuses, stations, ignore_plus=False, loc_class_families=None,
             ),
             "",
         )
+        loc_classes = [
+            value.strip() for value in (loc_class or "").split("+") if value.strip()
+        ]
         veh_values = [
             t.get("value")
             for t in tags
@@ -1199,14 +1271,34 @@ def build_data(statuses, stations, ignore_plus=False, loc_class_families=None,
         veh_numbers = [
             n.strip() for v in veh_values for n in re.split(sep, v) if n.strip()
         ]
-        # Statistik zählt Fahrzeuge als (Baureihe, Nummer), nicht nur die Nummer.
-        veh_ids = [vehicle_identity(loc_class, n) for n in veh_numbers]
+        # Bei einer Doppeltraktion stehen Baureihen und Nummern positionsgleich.
+        # Bei abweichender Anzahl bleibt die bisherige gemeinsame Zuordnung erhalten.
+        paired_classes = (
+            len(loc_classes) > 1 and len(loc_classes) == len(veh_numbers)
+        )
+        if paired_classes:
+            effective_loc_classes = loc_classes
+            veh_ids = [
+                vehicle_identity(loc, number)
+                for loc, number in zip(loc_classes, veh_numbers)
+            ]
+        else:
+            effective_loc_classes = loc_classes or ([loc_class] if loc_class else [""])
+            if len(loc_classes) > 1 and veh_numbers:
+                effective_loc_classes = [loc_class]
+            veh_ids = [vehicle_identity(loc_class, n) for n in veh_numbers]
 
         # Attribut-Variante dieser Fahrt für die filterbaren Karten-Buckets:
         # (Linien-Key, Baureihe, Kategorie, Operator, Datum). Das Jahr-Dropdown
         # leitet JS aus dem Datum ab (Präfix YYYY).
         date_str = dt.date().isoformat() if dt else (dep or "")[:10]
-        variant = (lk, loc_class, category, operator, date_str)
+        variant_data = []
+        for loc in dict.fromkeys(effective_loc_classes):
+            variant = (lk, loc, category, operator, date_str)
+            keys = [vk for vk in veh_ids if vk[0] == loc]
+            if not veh_ids:
+                keys = [("", "")]
+            variant_data.append((variant, keys))
         # Tagesziele: berührte Aggregate dieser Fahrt (Objekt, Erstdatum-Feld).
         # Liegt keines davon am eigenen Tag zuerst, ist die Fahrt eine reine
         # Wiederholung (trips[].repeatOnly).
@@ -1217,9 +1309,6 @@ def build_data(statuses, stations, ignore_plus=False, loc_class_families=None,
             return obj
 
         segment = traveled_stopovers(status)
-        # Fahrzeug-Schlüssel dieser Fahrt: je getaggter Wagennummer (Baureihe, Nr.),
-        # sonst ein Leer-Schlüssel für "(ohne Fahrzeug)" auf der Karte.
-        veh_keys = [(loc_class, n) for n in veh_numbers] or [("", "")]
         # je Fahrt zählt jede Station nur einmal (trip-lokales Set); über mehrere
         # Fahrten hinweg summieren sich die Befahrungen aber weiter auf.
         seen_in_trip = set()
@@ -1235,25 +1324,29 @@ def build_data(statuses, stations, ignore_plus=False, loc_class_families=None,
             if sid not in seen_in_trip:
                 seen_in_trip.add(sid)
                 node_counter[sid] += 1
-                node_lc[(sid, *variant)] += 1
-                for vk in veh_keys:
-                    node_veh[(sid, vk, *variant)] += 1
+                for variant, veh_keys in variant_data:
+                    node_lc[(sid, *variant)] += 1
+                    for vk in veh_keys:
+                        node_veh[(sid, vk, *variant)] += 1
 
         def mark_used_node(sid):
             """Ein-/Ausstieg dieser Fahrt für die Karten-Marker (filtertreu)."""
-            node_lc_used[(sid, *variant)] += 1
-            for vk in veh_keys:
-                node_veh_used[(sid, vk, *variant)] += 1
+            for variant, veh_keys in variant_data:
+                node_lc_used[(sid, *variant)] += 1
+                for vk in veh_keys:
+                    node_veh_used[(sid, vk, *variant)] += 1
 
         def mark_held_node(sid):
-            node_lc_held[(sid, *variant)] += 1
-            for vk in veh_keys:
-                node_veh_held[(sid, vk, *variant)] += 1
+            for variant, veh_keys in variant_data:
+                node_lc_held[(sid, *variant)] += 1
+                for vk in veh_keys:
+                    node_veh_held[(sid, vk, *variant)] += 1
 
         def mark_pass_node(sid):
-            node_lc_pass[(sid, *variant)] += 1
-            for vk in veh_keys:
-                node_veh_pass[(sid, vk, *variant)] += 1
+            for variant, veh_keys in variant_data:
+                node_lc_pass[(sid, *variant)] += 1
+                for vk in veh_keys:
+                    node_veh_pass[(sid, vk, *variant)] += 1
 
         # Entfällt-Zwischenhalte weder als Knoten noch als gehalten. Ein- und
         # Ausstieg bleiben, auch wenn der Halt selbst cancelled ist.
@@ -1373,29 +1466,33 @@ def build_data(statuses, stations, ignore_plus=False, loc_class_families=None,
             if prev_edge is not None and prev_edge[1] == a_id:
                 if lk:
                     line_seq[(lk, prev_edge[0], a_id, b_id)] += 1
-                seq_lc[(prev_edge[0], a_id, b_id, *variant)] += 1
-                for vk in veh_keys:
-                    seq_veh[(prev_edge[0], a_id, b_id, vk, *variant)] += 1
+                for variant, veh_keys in variant_data:
+                    seq_lc[(prev_edge[0], a_id, b_id, *variant)] += 1
+                    for vk in veh_keys:
+                        seq_veh[(prev_edge[0], a_id, b_id, vk, *variant)] += 1
             prev_edge = (a_id, b_id)
             if first_edge is None:
                 first_edge = prev_edge
             edge_counter[(a_id, b_id)] += 1
-            edge_lc[(a_id, b_id, *variant)] += 1
             trip_covered.add((a_id, b_id))
-            for vk in veh_keys:
-                edge_veh[(a_id, b_id, vk, *variant)] += 1
+            for variant, veh_keys in variant_data:
+                edge_lc[(a_id, b_id, *variant)] += 1
+                for vk in veh_keys:
+                    edge_veh[(a_id, b_id, vk, *variant)] += 1
             a_name = a.get("name") or edge_names.get(a_id) or str(a_id)
             b_name = b.get("name") or edge_names.get(b_id) or str(b_id)
             probe(get_edge(a_id, b_id, a_name, b_name)).add(
-                date_str, line=lk, loc_class=loc_class, vehicles=veh_ids
+                date_str, line=lk, loc_class=effective_loc_classes, vehicles=veh_ids
             )
             trip_edges.append([a_id, b_id])
             if lk:
                 probe(_get_dated(line_edge, (lk, a_id, b_id))).add(date_str)
-            if loc_class:
-                probe(_get_dated(loc_edge, (loc_class, a_id, b_id))).add(date_str)
-                if lk:
-                    probe(_get_dated(loc_edge_line, (loc_class, a_id, b_id, lk))).add(date_str)
+            for variant, _veh_keys in variant_data:
+                loc = variant[1]
+                if loc:
+                    probe(_get_dated(loc_edge, (loc, a_id, b_id))).add(date_str)
+                    if lk:
+                        probe(_get_dated(loc_edge_line, (loc, a_id, b_id, lk))).add(date_str)
             for loc, num in veh_ids:
                 ve = probe(_get_dated(veh_edge, (loc, num, a_id, b_id)))
                 ve.add(date_str, line=lk)
@@ -1403,7 +1500,9 @@ def build_data(statuses, stations, ignore_plus=False, loc_class_families=None,
                     probe(_get_dated(veh_edge_line, (loc, num, a_id, b_id, lk))).add(date_str)
         if first_edge is not None and (dubi_start or dubi_ende):
             dubi_ends[status.get("id")] = (
-                dubi_start, dubi_ende, first_edge, prev_edge, lk, variant, veh_keys
+                dubi_start, dubi_ende, first_edge, prev_edge, lk,
+                tuple(v for v, _keys in variant_data),
+                tuple((v, tuple(keys)) for v, keys in variant_data),
             )
         if lk:
             path = []
@@ -1438,7 +1537,9 @@ def build_data(statuses, stations, ignore_plus=False, loc_class_families=None,
             if b_name:
                 edge_names[b_id] = b_name
             discovered_candidates.append(
-                (a_id, b_id, variant, tuple(veh_keys))
+                (a_id, b_id, tuple(
+                    (variant, tuple(keys)) for variant, keys in variant_data
+                ))
             )
 
         # Detail-Stopovers für die Tabelle
@@ -1525,7 +1626,7 @@ def build_data(statuses, stations, ignore_plus=False, loc_class_families=None,
         if max_trip is None or distance_km > max_trip["km"]:
             max_trip = trip_info
 
-        if loc_class:
+        if any(effective_loc_classes):
             trips_with_loc += 1
         if veh_numbers:
             trips_with_veh += 1
@@ -1541,7 +1642,7 @@ def build_data(statuses, stations, ignore_plus=False, loc_class_families=None,
                 route=route,
                 weekday=weekday,
                 month=month,
-                loc_class=loc_class,
+                loc_class=effective_loc_classes,
                 vehicles=veh_ids,
             )
             _bump_cross(cross_stores["crossLineMonth"], lk, month, distance_km)
@@ -1553,8 +1654,11 @@ def build_data(statuses, stations, ignore_plus=False, loc_class_families=None,
                 cross_stores["crossLineDelay"], lk, d_bucket, distance_km
             )
 
-        if loc_class:
-            probe(get_agg(loc_aggs, loc_class)).add(
+        for loc in dict.fromkeys(effective_loc_classes):
+            if not loc:
+                continue
+            class_vehicles = [vehicle for vehicle in veh_ids if vehicle[0] == loc]
+            probe(get_agg(loc_aggs, loc)).add(
                 distance_km=distance_km,
                 duration_min=duration,
                 points=points,
@@ -1565,28 +1669,17 @@ def build_data(statuses, stations, ignore_plus=False, loc_class_families=None,
                 weekday=weekday,
                 month=month,
                 line=lk,
-                vehicles=veh_ids,
+                vehicles=class_vehicles,
             )
+            _bump_cross(cross_stores["crossLocClassLine"], loc, lk, distance_km)
+            _bump_cross(cross_stores["crossLocClassMonth"], loc, month, distance_km)
+            _bump_cross(cross_stores["crossLocClassWeekday"], loc, wd_key, distance_km)
             _bump_cross(
-                cross_stores["crossLocClassLine"], loc_class, lk, distance_km
+                cross_stores["crossLocClassCategory"], loc, category, distance_km
             )
-            _bump_cross(
-                cross_stores["crossLocClassMonth"], loc_class, month, distance_km
-            )
-            _bump_cross(
-                cross_stores["crossLocClassWeekday"], loc_class, wd_key, distance_km
-            )
-            _bump_cross(
-                cross_stores["crossLocClassCategory"],
-                loc_class,
-                category,
-                distance_km,
-            )
-            _bump_cross(
-                cross_stores["crossLocClassDelay"], loc_class, d_bucket, distance_km
-            )
+            _bump_cross(cross_stores["crossLocClassDelay"], loc, d_bucket, distance_km)
             if lk:
-                probe(_get_dated(line_loc, (lk, loc_class))).add(date_str)
+                probe(_get_dated(line_loc, (lk, loc))).add(date_str)
 
         for loc, num in veh_ids:
             get_agg(veh_aggs, (loc, num)).add(
@@ -1614,11 +1707,11 @@ def build_data(statuses, stations, ignore_plus=False, loc_class_families=None,
 
         # Fahrzeug-Datensätze aus den Träwelling-Tags (sofern vorhanden).
         # loc_class und veh_numbers sind oben schon ermittelt.
-        for num in veh_numbers:
+        for loc, num in veh_ids:
             vehicle_records.append(
                 {
                     "vehicleNumber": num,
-                    "locClass": loc_class,
+                    "locClass": loc,
                     "line": lk,
                     "category": checkin.get("category") or "",
                     "operator": operator,
@@ -1637,10 +1730,11 @@ def build_data(statuses, stations, ignore_plus=False, loc_class_families=None,
 
     discovered_lc = Counter()      # (id_from, id_to, *variant) -> Sichtungen
     discovered_veh = Counter()     # (id_from, id_to, veh_key, *variant) -> Sichtungen
-    for a_id, b_id, variant, vks in discovered_candidates:
-        discovered_lc[(a_id, b_id, *variant)] += 1
-        for vk in vks:
-            discovered_veh[(a_id, b_id, vk, *variant)] += 1
+    for a_id, b_id, variant_data in discovered_candidates:
+        for variant, vks in variant_data:
+            discovered_lc[(a_id, b_id, *variant)] += 1
+            for vk in vks:
+                discovered_veh[(a_id, b_id, vk, *variant)] += 1
 
     # Segment-Rangliste für die Übersicht: global über alle Fahrten, ungefiltert.
     segment_ranking = []
@@ -1740,12 +1834,21 @@ def build_data(statuses, stations, ignore_plus=False, loc_class_families=None,
         last, first = x[3], y[2]
         if first[0] != last[1] or first[1] == last[0]:
             continue
+        x_variants = x[5]
+        y_classes = {variant[1] for variant in y[5]}
         if x[4] and x[4] == y[4]:
-            seq_lc[(last[0], last[1], first[1], *x[5])] += 1
-        elif x[5][1] == y[5][1]:
-            seq_loc[(last[0], last[1], first[1], *x[5])] += 1
-        for vk in set(x[6]) & set(y[6]):
-            seq_veh[(last[0], last[1], first[1], vk, *x[5])] += 1
+            for variant in x_variants:
+                seq_lc[(last[0], last[1], first[1], *variant)] += 1
+        else:
+            for variant in x_variants:
+                if variant[1] in y_classes:
+                    seq_loc[(last[0], last[1], first[1], *variant)] += 1
+        y_keys_by_class = {
+            variant[1]: set(keys) for variant, keys in y[6]
+        }
+        for variant, keys in x[6]:
+            for vk in set(keys) & y_keys_by_class.get(variant[1], set()):
+                seq_veh[(last[0], last[1], first[1], vk, *variant)] += 1
 
     map_edge_seqs = [
         [key[0], key[1], key[2], variant_id(key[3:]), count]

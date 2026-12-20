@@ -79,7 +79,8 @@
     if(sortKey==="first"){ x=a.first; y=b.first; }
     else if(sortKey==="last"){ x=a.last; y=b.last; }
     else {
-      const nx=parseFloat(a.number), ny=parseFloat(b.number);
+      const nx=parseFloat(String(a.number).replace(/\s/g,""));
+      const ny=parseFloat(String(b.number).replace(/\s/g,""));
       if(!isNaN(nx)&&!isNaN(ny)) return sortAsc? nx-ny : ny-nx;
       x=a.number; y=b.number;
     }
@@ -87,9 +88,9 @@
     return sortAsc? r : -r;
   }
 
-  /** Ganzzahlige Wagennummer oder NaN (nur reine Ziffernketten). */
+  /** Ganzzahlige Wagennummer oder NaN; Leerzeichen innerhalb der Nummer ignorieren. */
   function vehInt(n){
-    const s=String(n==null?"":n).trim();
+    const s=String(n==null?"":n).replace(/\s/g,"");
     return /^\d+$/.test(s) ? +s : NaN;
   }
   function rosterTypes(){

@@ -220,8 +220,8 @@
       }
       g.count+=1;
       g.distanceKm+=(Number(r[3])||0);
-      const loc=r[2]||"";
-      if(loc){
+      const locs=String(r[2]||"").split("+").map(s=>s.trim()).filter(Boolean);
+      for(const loc of locs){
         g.locCounts.set(loc,(g.locCounts.get(loc)||0)+1);
         g.locKm.set(loc,(g.locKm.get(loc)||0)+(Number(r[3])||0));
       }

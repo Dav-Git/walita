@@ -333,14 +333,33 @@ def fetch_stopovers(trip_ids, token, cache):
         time.sleep(TRIP_REQUEST_DELAY)
 
 
+def normalize_stopover_station(stopover):
+    """Flacht die Stationsfelder neuer Stopover-Payloads auf das Dashboard-Schema ab."""
+    if not isinstance(stopover, dict):
+        return stopover
+    station = stopover.get("station")
+    if not isinstance(station, dict):
+        return stopover
+
+    normalized = dict(stopover)
+    if station.get("id") is not None:
+        normalized["id"] = station["id"]
+    if not normalized.get("name"):
+        normalized["name"] = station.get("name")
+    for key in ("latitude", "longitude"):
+        if normalized.get(key) is None:
+            normalized[key] = station.get(key)
+    return normalized
+
+
 def traveled_stopovers(status):
     """Gibt das tatsächlich befahrene Teilstück der Trip-Stopovers zurück.
 
     Slice von `checkin.origin` bis `checkin.destination` (inklusive). Bevorzugt
-    `stopoverId` (eindeutig bei Ringfahrten); Fallback: erste Origin-Station,
-    dann erste Ziel-Station mit Index strikt nach dem Start. Fällt auf die
-    komplette Stopover-Liste bzw. origin/destination zurück, wenn die Grenzen
-    nicht eindeutig bestimmbar sind. Gibt eine Liste von Stopover-Dicts zurück.
+    Stopover-ID/UUID (eindeutig bei Ringfahrten); Fallback: Stations-ID, dann
+    erste Ziel-Station mit Index strikt nach dem Start. Fällt auf die komplette
+    Stopover-Liste bzw. origin/destination zurück, wenn die Grenzen nicht
+    eindeutig bestimmbar sind. Gibt eine Liste von Stopover-Dicts zurück.
 
     ACHTUNG: identische Kopie in build_dashboard.py – Änderungen dort
     mitpflegen (die beiden Skripte importieren sich bewusst nicht gegenseitig).
@@ -354,7 +373,14 @@ def traveled_stopovers(status):
     if not stopovers:
         # Kein Trip: nur Start/Ziel aus dem Checkin (haben keine Koordinaten,
         # liefern aber wenigstens die IDs für die Fallback-Kante).
-        return [s for s in (origin, destination) if s.get("id") is not None]
+        return [
+            normalized
+            for normalized in (
+                normalize_stopover_station(origin),
+                normalize_stopover_station(destination),
+            )
+            if normalized.get("id") is not None
+        ]
 
     def index_of_stopover_id(stopover_id):
         if stopover_id is None:
@@ -364,28 +390,48 @@ def traveled_stopovers(status):
                 return i
         return None
 
-    def index_of_station(station_id, after=-1):
-        if station_id is None:
+    def index_of_uuid(uuid):
+        if uuid is None:
             return None
         for i, s in enumerate(stopovers):
-            if i > after and s.get("id") == station_id:
+            if s.get("uuid") == uuid:
+                return i
+        return None
+
+    def get_station_id(stopover):
+        station = stopover.get("station")
+        if isinstance(station, dict) and station.get("id") is not None:
+            return station["id"]
+        return stopover.get("id")
+
+    def index_of_station(target_station_id, after=-1):
+        if target_station_id is None:
+            return None
+        for i, s in enumerate(stopovers):
+            if i > after and get_station_id(s) == target_station_id:
                 return i
         return None
 
     i_start = index_of_stopover_id(origin.get("stopoverId"))
     if i_start is None:
-        i_start = index_of_station(origin.get("id"))
+        i_start = index_of_uuid(origin.get("uuid"))
+    if i_start is None:
+        i_start = index_of_station(get_station_id(origin))
 
     i_end = index_of_stopover_id(destination.get("stopoverId"))
+    if i_end is None:
+        i_end = index_of_uuid(destination.get("uuid"))
     if i_end is None and i_start is not None:
         # strikt nach Start: Ringfahrten (gleiche Stations-id) treffen den Rückkehr-Halt
-        i_end = index_of_station(destination.get("id"), after=i_start)
+        i_end = index_of_station(get_station_id(destination), after=i_start)
     if i_end is None:
-        i_end = index_of_station(destination.get("id"))
+        i_end = index_of_station(get_station_id(destination))
 
     if i_start is None or i_end is None or i_start > i_end:
-        return stopovers
-    return stopovers[i_start : i_end + 1]
+        selected = stopovers
+    else:
+        selected = stopovers[i_start : i_end + 1]
+    return [normalize_stopover_station(s) for s in selected]
 
 
 def _trip_cache_from_statuses(statuses):
@@ -591,15 +637,17 @@ def resolve_stations(statuses, token, cache=None):
             # Jeder Stopover trägt sein `station`-Objekt inklusive Koordinaten mit;
             # ohne das bleibt nur der Name aus dem flachen Teil des Stopovers.
             station = st.get("station")
-            if station:
+            if isinstance(station, dict):
                 add(station, with_coords=True)
+                station_id = station.get("id")
             else:
                 add(st, with_coords=False)
-            if st.get("id") is not None:
-                needed.add(st["id"])
+                station_id = st.get("id")
+            if station_id is not None:
+                needed.add(station_id)
 
     missing = [
-        sid for sid in (needed | set(stations))
+        sid for sid in needed
         if stations.get(sid, {}).get("latitude") is None
         or not isinstance(stations.get(sid, {}).get("identifiers"), list)
     ]

@@ -818,7 +818,9 @@ python3 build_dashboard.py --line-patches data/line_patches.json --open
 > eine eigene Zeile auf der Fahrzeuge-Seite, einen eigenen Pfad auf der Karte
 > und eigene Einträge in den Statistiken. `,` und `;` trennen immer
 > (`381, 382`). Ist das `+` Teil einer einzigen Nummer, mit `--ignore-plus`
-> bauen; dann trennen nur noch `,` und `;`.
+> bauen; dann trennen nur noch `,` und `;`. Wenn auch die Baureihe mit `+`
+> getrennt ist, werden Baureihe und Fahrzeugnummer positionsweise zugeordnet,
+> z. B. `GT8-70D+GT6-70D` mit `310+253` zu GT8-70D/310 und GT6-70D/253.
 
 ## Tag-Editor
 
